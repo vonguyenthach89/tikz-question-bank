@@ -51,7 +51,7 @@ jobs:
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
           
           # Kiểm tra xem có thư mục images và file SVG hay không
-          if [ -d "images" ] && ls images/*.svg 1> /dev/null 2>&1; then
+          if [ -d "images" ] && [ "$(ls -A images/*.svg 2>/dev/null)" ]; then
             git add images/*.svg
             
             # Kiểm tra xem có thay đổi thực sự nào được staged hay không trước khi commit
