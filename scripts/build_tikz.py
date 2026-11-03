@@ -100,7 +100,7 @@ def process_tikz_from_sheet():
         raise ValueError("❌ Không tìm thấy biến môi trường GCP_SA_KEY!")
 
     service_account_info = json.loads(sa_key_json)
-    scopes = ["https://www.googleapis.com/auth/spreadsheets.readonly"] # Chỉ cần quyền ĐỌC
+    scopes = ["https://www.googleapis.com/auth/spreadsheets.readonly"]
     credentials = Credentials.from_service_account_info(service_account_info, scopes=scopes)
     gc = gspread.authorize(credentials)
 
@@ -109,24 +109,42 @@ def process_tikz_from_sheet():
     print(f"📂 Đã mở Sheet: {worksheet.title}")
 
     rows = worksheet.get_all_values()
-    print(f"📊 Tổng số dòng đọc được: {len(rows)}")
+    print(f"📊 Tổng số dòng đọc được từ Google Sheet: {len(rows)}")
     
     if len(rows) <= 1:
         print("⚠️ Sheet hiện không có dữ liệu câu hỏi nào.")
         return
+
+    # In ra dòng dữ liệu mẫu đầu tiên (dòng 2 trên Sheet) để kiểm tra cấu trúc cột chính xác
+    if len(rows) > 1:
+        sample_row = rows[1]
+        print(f"🔍 [DEBUG MẪU] Kiểm tra dữ liệu dòng 2 (Tổng số cột = {len(sample_row)}):")
+        print(f"   - Cột A (ID): {sample_row[0] if len(sample_row) > 0 else 'Trống'}")
+        print(f"   - Cột B (ID phụ): {sample_row[1] if len(sample_row) > 1 else 'Trống'}")
+        print(f"   - Cột J (Index 9 - MaTikz): '{sample_row[9] if len(sample_row) > 9 else '⚠️ Dòng này không đủ 10 cột!'}'")
 
     compiled_count = 0
     for row_idx in range(1, len(rows)):
         row = rows[row_idx]
         row_num = row_idx + 1
         
-        # Lấy mã TikZ ở Cột J (index 9)
-        ma_tikz_val = row[9] if len(row) > 9 else ""
+        # Đảm bảo dòng có đủ 10 cột (đến cột J)
+        if len(row) <= 9:
+            continue
+            
+        ma_tikz_val = row[9]
         
+        # IN RA MÀ HÌNH DỮ LIỆU NHẬN ĐƯỢC TỪ CỘT J TRƯỚC KHI BIÊN DỊCH
+        if ma_tikz_val.strip():
+            print(f"📋 [Dòng {row_num}] Dữ liệu nhận từ Cột J: {repr(ma_tikz_val[:80])}...")
+
+        # Kiểm tra chứa mã tikz để tiến hành biên dịch
         if ma_tikz_val and ("\\begin{tikzpicture}" in ma_tikz_val or "\\begin{tikpicture}" in ma_tikz_val):
-            print(f"🔍 Đang biên dịch TikZ dòng {row_num}...")
+            print(f"⚙️ Phát hiện mã TikZ hợp lệ tại dòng {row_num}. Đang tiến hành biên dịch...")
             if compile_tikz_to_svg(ma_tikz_val):
                 compiled_count += 1
+        elif ma_tikz_val.strip():
+            print(f"⚠️ [Cảnh báo Dòng {row_num}] Cột J có dữ liệu nhưng không tìm thấy từ khóa '\\begin{{tikzpicture}}'.")
 
     print(f"🎉 Hoàn thành! Đã sinh ra {compiled_count} file hình SVG sẵn sàng để Git Commit.")
 
