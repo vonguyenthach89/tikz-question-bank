@@ -26,12 +26,12 @@ def compile_tikz_to_svg(tikz_code):
         svg_filename = f"{tikz_hash}.svg"
         svg_path = os.path.join(OUTPUT_DIR, svg_filename)
         
-        # Nếu file SVG đã tồn tại (đã biên dịch trước đó), bỏ qua không dịch lại
+        # Nếu file SVG đã tồn tại, bỏ qua không dịch lại
         if os.path.exists(svg_path):
             print(f"⏩ Đã có sẵn file: {svg_filename} (Bỏ qua biên dịch)")
             return True
 
-        # Template LaTeX đầy đủ tất cả gói thư viện toán & vẽ hình của thầy
+        # Template LaTeX đầy đủ tất cả gói thư viện toán & vẽ hình
         latex_content = f"""\\documentclass[tikz,border=2pt]{{standalone}}
 \\usepackage{{amsmath,amssymb,yhmath,mathrsfs,fontawesome}}
 \\usepackage{{circuitikz}}
@@ -115,36 +115,33 @@ def process_tikz_from_sheet():
         print("⚠️ Sheet hiện không có dữ liệu câu hỏi nào.")
         return
 
-    # In ra dòng dữ liệu mẫu đầu tiên (dòng 2 trên Sheet) để kiểm tra cấu trúc cột chính xác
+    # In ra dòng dữ liệu mẫu đầu tiên để kiểm tra vị trí cột J chính xác
     if len(rows) > 1:
         sample_row = rows[1]
-        print(f"🔍 [DEBUG MẪU] Kiểm tra dữ liệu dòng 2 (Tổng số cột = {len(sample_row)}):")
-        print(f"   - Cột A (ID): {sample_row[0] if len(sample_row) > 0 else 'Trống'}")
-        print(f"   - Cột B (ID phụ): {sample_row[1] if len(sample_row) > 1 else 'Trống'}")
-        print(f"   - Cột J (Index 9 - MaTikz): '{sample_row[9] if len(sample_row) > 9 else '⚠️ Dòng này không đủ 10 cột!'}'")
+        print(f"🔍 [DEBUG] Tổng số cột của dòng 2: {len(sample_row)}")
+        print(f"   - Nội dung Cột J (Index 9): '{sample_row[9] if len(sample_row) > 9 else 'Không đủ 10 cột'}'")
 
     compiled_count = 0
     for row_idx in range(1, len(rows)):
         row = rows[row_idx]
         row_num = row_idx + 1
         
-        # Đảm bảo dòng có đủ 10 cột (đến cột J)
         if len(row) <= 9:
             continue
             
-        ma_tikz_val = row[9]
+        ma_tikz_val = row[9] # Cột J
         
-        # IN RA MÀ HÌNH DỮ LIỆU NHẬN ĐƯỢC TỪ CỘT J TRƯỚC KHI BIÊN DỊCH
+        # IN RA DỮ LIỆU NHẬN ĐƯỢC TỪ CỘT J TRƯỚC KHI BIÊN DỊCH
         if ma_tikz_val.strip():
-            print(f"📋 [Dòng {row_num}] Dữ liệu nhận từ Cột J: {repr(ma_tikz_val[:80])}...")
+            print(f"📋 [Dòng {row_num}] Dữ liệu nhận từ Cột J: {repr(ma_tikz_val[:80])}")
 
-        # Kiểm tra chứa mã tikz để tiến hành biên dịch
+        # Kiểm tra từ khóa bắt đầu khối TikZ
         if ma_tikz_val and ("\\begin{tikzpicture}" in ma_tikz_val or "\\begin{tikpicture}" in ma_tikz_val):
             print(f"⚙️ Phát hiện mã TikZ hợp lệ tại dòng {row_num}. Đang tiến hành biên dịch...")
             if compile_tikz_to_svg(ma_tikz_val):
                 compiled_count += 1
         elif ma_tikz_val.strip():
-            print(f"⚠️ [Cảnh báo Dòng {row_num}] Cột J có dữ liệu nhưng không tìm thấy từ khóa '\\begin{{tikzpicture}}'.")
+            print(f"⚠️ [Cảnh báo Dòng {row_num}] Cột J có chữ nhưng KHÔNG chứa '\\begin{{tikzpicture}}'.")
 
     print(f"🎉 Hoàn thành! Đã sinh ra {compiled_count} file hình SVG sẵn sàng để Git Commit.")
 
