@@ -8,30 +8,36 @@ from google.oauth2.service_account import Credentials
 import gspread
 
 SPREADSHEET_KEY = os.environ.get("SPREADSHEET_KEY", "")
-OUTPUT_DIR = "images"
+
+# Xác định thư mục gốc của repo (lấy thư mục cha của thư mục scripts hiện tại)
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+REPO_ROOT = os.path.abspath(os.path.join(SCRIPT_DIR, ".."))
+OUTPUT_DIR = os.path.join(REPO_ROOT, "images")
 
 def compile_tikz_to_svg(tikz_code):
     """
-    Biên dịch mã TikZ thành file SVG lưu vào thư mục images/
+    Biên dịch mã TikZ thực tế thành SVG bằng pdflatex và pdf2svg trên Ubuntu runner.
+    Lưu trực tiếp vào thư mục images/ nằm ở gốc repository.
     """
     try:
+        # Đảm bảo thư mục images luôn tồn tại ở gốc repository
         os.makedirs(OUTPUT_DIR, exist_ok=True)
         
-        # Tự động vá lỗi chính tả gõ nhầm \begin{tikpicture}
+        # Tự động vá lỗi gõ nhầm chính tả \begin{tikpicture} thành \begin{tikzpicture}
         tikz_code = tikz_code.replace("\\begin{tikpicture}", "\\begin{tikzpicture}")
         tikz_code = tikz_code.replace("\\end{tikpicture}", "\\end{tikzpicture}")
 
-        # Tính mã băm MD5 chuẩn trùng với link CDN thầy đã chèn trên Sheet
+        # Tạo mã hash MD5 cố định từ mã TikZ để làm tên file SVG
         tikz_hash = hashlib.md5(tikz_code.encode('utf-8')).hexdigest()
         svg_filename = f"{tikz_hash}.svg"
         svg_path = os.path.join(OUTPUT_DIR, svg_filename)
         
-        # Nếu file SVG đã tồn tại, bỏ qua không dịch lại
+        # Nếu file SVG đã biên dịch trước đó, bỏ qua không dịch lại
         if os.path.exists(svg_path):
             print(f"⏩ Đã có sẵn file: {svg_filename} (Bỏ qua biên dịch)")
             return True
 
-        # Template LaTeX đầy đủ tất cả gói thư viện toán & vẽ hình
+        # Cấu trúc Template LaTeX chuẩn cho TikZ / tkz-tab / tkz-euclide / fontawesome
         latex_content = f"""\\documentclass[tikz,border=2pt]{{standalone}}
 \\usepackage{{amsmath,amssymb,yhmath,mathrsfs,fontawesome}}
 \\usepackage{{circuitikz}}
@@ -54,13 +60,15 @@ def compile_tikz_to_svg(tikz_code):
             with open(tex_file, "w", encoding="utf-8") as f:
                 f.write(latex_content)
                 
-            # 1. Biên dịch LaTeX sang PDF
+            # 1. Chạy pdflatex biên dịch LaTeX sang PDF
             res_pdf = subprocess.run(
-                ["pdflatex", "-interaction=nonstopmode", "figure.tex"],
+                ["pdflatex", "-interaction=nonstopmode", "-file-line-error", "figure.tex"],
                 cwd=tmpdir,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
-                text=True
+                text=True,
+                encoding="utf-8",
+                errors="ignore"
             )
             
             if res_pdf.returncode != 0:
@@ -72,7 +80,7 @@ def compile_tikz_to_svg(tikz_code):
                         print("   🔍 Chi tiết lỗi LaTeX:", " | ".join(err_lines[:5]))
                 return False
             
-            # 2. Chuyển PDF sang SVG bằng pdf2svg
+            # 2. Chuyển đổi từ PDF sang SVG bằng pdf2svg
             res_svg = subprocess.run(
                 ["pdf2svg", pdf_file, svg_path],
                 cwd=tmpdir,
@@ -85,7 +93,7 @@ def compile_tikz_to_svg(tikz_code):
                 print(f"❌ Lỗi pdf2svg: {res_svg.stderr}")
                 return False
 
-        print(f"✅ Đã tạo thành công: {svg_filename}")
+        print(f"✅ Đã tạo thành công file SVG: {svg_filename} tại thư mục images/")
         return True
         
     except Exception as e:
@@ -115,11 +123,11 @@ def process_tikz_from_sheet():
         print("⚠️ Sheet hiện không có dữ liệu câu hỏi nào.")
         return
 
-    # In ra dòng dữ liệu mẫu đầu tiên để kiểm tra vị trí cột J chính xác
+    # In ra dòng dữ liệu mẫu đầu tiên (dòng 2) để kiểm tra cấu trúc cột
     if len(rows) > 1:
         sample_row = rows[1]
-        print(f"🔍 [DEBUG] Tổng số cột của dòng 2: {len(sample_row)}")
-        print(f"   - Nội dung Cột J (Index 9): '{sample_row[9] if len(sample_row) > 9 else 'Không đủ 10 cột'}'")
+        print(f"🔍 [DEBUG MẪU] Kiểm tra dòng 2 (Tổng số cột = {len(sample_row)}):")
+        print(f"   - Cột J (Index 9 - MaTikz): '{sample_row[9] if len(sample_row) > 9 else 'Không đủ 10 cột'}'")
 
     compiled_count = 0
     for row_idx in range(1, len(rows)):
@@ -131,11 +139,9 @@ def process_tikz_from_sheet():
             
         ma_tikz_val = row[9] # Cột J
         
-        # IN RA DỮ LIỆU NHẬN ĐƯỢC TỪ CỘT J TRƯỚC KHI BIÊN DỊCH
         if ma_tikz_val.strip():
             print(f"📋 [Dòng {row_num}] Dữ liệu nhận từ Cột J: {repr(ma_tikz_val[:80])}")
 
-        # Kiểm tra từ khóa bắt đầu khối TikZ
         if ma_tikz_val and ("\\begin{tikzpicture}" in ma_tikz_val or "\\begin{tikpicture}" in ma_tikz_val):
             print(f"⚙️ Phát hiện mã TikZ hợp lệ tại dòng {row_num}. Đang tiến hành biên dịch...")
             if compile_tikz_to_svg(ma_tikz_val):
@@ -143,11 +149,13 @@ def process_tikz_from_sheet():
         elif ma_tikz_val.strip():
             print(f"⚠️ [Cảnh báo Dòng {row_num}] Cột J có chữ nhưng KHÔNG chứa '\\begin{{tikzpicture}}'.")
 
-    print(f"🎉 Hoàn thành! Đã sinh ra {compiled_count} file hình SVG sẵn sàng để Git Commit.")
+    print(f"🎉 Hoàn thành! Đã sinh ra tổng cộng {compiled_count} file hình SVG sẵn sàng để Git Commit.")
 
 if __name__ == "__main__":
     try:
         process_tikz_from_sheet()
     except Exception as e:
         print(f"🔥 LỖI THỰC THI SCRIPT: {str(e)}")
+        import traceback
+        traceback.print_exc()
         sys.exit(1)
