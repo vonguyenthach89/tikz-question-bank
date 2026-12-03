@@ -37,9 +37,11 @@ def compile_tikz_to_svg(tikz_code):
             print(f"⏩ Đã có sẵn file: {svg_filename} (Bỏ qua biên dịch)")
             return True
 
-        # Cấu trúc Template LaTeX chuẩn cho TikZ / tkz-tab / tkz-euclide / fontawesome
-        latex_content = f"""\\documentclass[tikz,border=2pt]{{standalone}}
+        # Cấu trúc Template LaTeX chuẩn cho TikZ / tkz-tab / tkz-euclide / fontawesome / tabular
+        latex_content = f"""\\documentclass[border=2pt]{{standalone}}
+\\usepackage[utf8]{{vietnam}}
 \\usepackage{{amsmath,amssymb,yhmath,mathrsfs,fontawesome}}
+\\usepackage{{array,booktabs,multirow,tabularx}}
 \\usepackage{{circuitikz}}
 \\usepackage{{pgfplots}}
 \\pgfplotsset{{compat=1.18}}
@@ -142,12 +144,12 @@ def process_tikz_from_sheet():
         if ma_tikz_val.strip():
             print(f"📋 [Dòng {row_num}] Dữ liệu nhận từ Cột J: {repr(ma_tikz_val[:80])}")
 
-        if ma_tikz_val and ("\\begin{tikzpicture}" in ma_tikz_val or "\\begin{tikpicture}" in ma_tikz_val):
-            print(f"⚙️ Phát hiện mã TikZ hợp lệ tại dòng {row_num}. Đang tiến hành biên dịch...")
+        if ma_tikz_val and ("\\begin{tikzpicture}" in ma_tikz_val or "\\begin{tikpicture}" in ma_tikz_val or "\\begin{tabular" in ma_tikz_val):
+            print(f"⚙️ Phát hiện mã TikZ/tabular hợp lệ tại dòng {row_num}. Đang tiến hành biên dịch...")
             if compile_tikz_to_svg(ma_tikz_val):
                 compiled_count += 1
         elif ma_tikz_val.strip():
-            print(f"⚠️ [Cảnh báo Dòng {row_num}] Cột J có chữ nhưng KHÔNG chứa '\\begin{{tikzpicture}}'.")
+            print(f"⚠️ [Cảnh báo Dòng {row_num}] Cột J có chữ nhưng KHÔNG chứa '\\begin{{tikzpicture}}' hoặc '\\begin{{tabular}}'.")
 
     print(f"🎉 Hoàn thành! Đã sinh ra tổng cộng {compiled_count} file hình SVG sẵn sàng để Git Commit.")
 
